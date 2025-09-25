@@ -4,7 +4,7 @@ from src.io_handler import IOHandler
 from src.models import Game
 from src.constants import *
 from src.stats.collector import collect_games, collect_players
-from src.stats.analyzer import detailed_stats, big_wins, yakus_ratio
+from src.stats.analyzer import detailed_stats, big_wins, point_flows, yakus_ratio
 from src.stats.visualizer import player_location_trend, game_point_trend
 from src.stats.excel_utils import excel_writer
 
@@ -49,20 +49,25 @@ def run_pipeline(output_dir: str = STATS_DIR):
     excel_writer(os.path.join(output_dir, STATS_BIG_WIN), sheets)
     io_handler.display_message(f"已生成文件 {STATS_BIG_WIN}")
     
-    # 5. 役种频率表
-    yakus_df = yakus_ratio(games, io_handler)
+    # 5. 玩家间点数移动
+    flow_dfs = point_flows(games, reg_players, players)
+    excel_writer(os.path.join(output_dir, STATS_FLOW), flow_dfs)
+    io_handler.display_message(f"已生成文件 {STATS_FLOW}")
+
+    # 6. 役种频率表
+    yakus_df = yakus_ratio(games)
     sheets = {"役种频率一览": yakus_df}
     excel_writer(os.path.join(output_dir, STATS_YAKU), sheets)
     io_handler.display_message(f"已生成文件 {STATS_YAKU}")
 
-    # 6. 顺位趋势图
+    # 7. 顺位趋势图
     figs = player_location_trend(games, players, reg_players)
     with open(os.path.join(output_dir, STATS_LOC), "w", encoding="utf-8") as f:
         for fig in figs:
             f.write(fig.to_html(full_html=False, include_plotlyjs="cdn"))
     io_handler.display_message(f"已生成文件 {STATS_LOC}")
 
-    # 7. 点数趋势图
+    # 8. 点数趋势图
     figs = game_point_trend(games)
     with open(os.path.join(output_dir, STATS_POINTS), "w", encoding="utf-8") as f:
         for fig in figs:

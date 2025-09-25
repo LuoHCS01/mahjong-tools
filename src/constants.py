@@ -12,6 +12,7 @@ STATS_DIR = Path(__file__).resolve().parents[1] / "stat"
 STATS_DIR.mkdir(exist_ok=True)
 STATS_DETAIL = "详细数据.xlsx"
 STATS_BIG_WIN = "大牌统计.xlsx"
+STATS_FLOW = "玩家间点数移动.xlsx"
 STATS_YAKU = "役种频率一览.xlsx"
 STATS_LOC = "玩家顺位走势.html"
 STATS_POINTS = "各局点数变化趋势.html"

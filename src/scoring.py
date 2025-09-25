@@ -8,7 +8,7 @@ from src.constants import *
 
 def parse_fan_input(fan_str: str) -> Tuple[int, int]:
     """解析番数输入，返回 (番数, 役满倍数)"""
-    if fan_str.endswith("bym"):
+    if fan_str.endswith("bym") or fan_str.endswith("倍役满"):
         yakuman = int(fan_str[:-3])
         return 0, yakuman
     else:

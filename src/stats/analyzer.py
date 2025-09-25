@@ -1,10 +1,10 @@
 # src/stats/analyzer.py
 
 import pandas as pd
-from typing import List
+from typing import List, Dict
 
 from src.models import Game
-from src.io_handler import IOHandler
+from src.scoring import parse_fan_input, calculate_points
 from src.constants import *
 
 def detailed_stats(games: List[Game], players: List[str]) -> pd.DataFrame:
@@ -162,7 +162,103 @@ def big_wins(games: List[Game]) -> pd.DataFrame:
                     ]
     return big_wins_df
 
-def yakus_ratio(games: List[Game], io_handler: IOHandler) -> pd.DataFrame:
+def point_flows(games: List[Game], target_players: List[str], other_players: List[str]) -> Dict[str, pd.DataFrame]:
+    """统计每对玩家之间放铳和自摸的点数"""
+    columns = [
+        "总场数", "总局数",
+        "荣胡数", "荣胡收点", "平均荣胡收点",
+        "放铳数", "放铳失点", "平均放铳失点",
+        "自摸数", "自摸收点", "平均自摸收点",
+        "被摸数", "被摸失点", "平均被摸失点"
+    ]
+    flow_dfs = {
+        target_p: pd.DataFrame(
+            0.0,
+            index=[other_p for other_p in other_players if other_p != target_p],
+            columns=columns
+        )
+        for target_p in target_players
+    }
+
+    for game in games:
+        # 统计总场数和总局数
+        players = game.players.values()
+        for target_p in players:
+            if target_p not in target_players: continue
+            for other_p in players:
+                if other_p not in other_players: continue
+                if target_p == other_p: continue
+                flow_dfs[target_p].loc[other_p, "总场数"] += 1
+                flow_dfs[target_p].loc[other_p, "总局数"] += len(game.round_results)
+
+        for rnd in game.round_results:
+            dealer = list(game.players.values())[int(rnd.round_name[1]) - 1]
+            for win in rnd.wins:
+                winner = win.winner
+                points = win.points
+
+                if not win.is_tsumo:
+                    loser = win.loser
+                    if winner in target_players and loser in other_players:
+                        flow_dfs[winner].loc[loser, "荣胡数"] += 1
+                        flow_dfs[winner].loc[loser, "荣胡收点"] += points
+                    if winner in other_players and loser in target_players:
+                        flow_dfs[loser].loc[winner, "放铳数"] += 1
+                        flow_dfs[loser].loc[winner, "放铳失点"] += points
+                else:
+                    # 手动定义可能有切上满贯时的得点
+                    fan, yakuman = parse_fan_input(win.fan)
+                    fu = win.fu
+                    if winner != dealer:
+                        if points == 7900: child_pay, dealer_pay = 2000, 3900
+                        elif points == 8000: child_pay, dealer_pay = 2000, 4000
+                        else:
+                            child_pay, dealer_pay = calculate_points(True, yakuman, fan, fu, game.rule)
+                    else:
+                        if points == 11700: child_pay, dealer_pay = 3900, 3900
+                        elif points == 12000: child_pay, dealer_pay = 4000, 4000
+                        else:
+                            child_pay, dealer_pay = calculate_points(True, yakuman, fan, fu, game.rule)
+                    
+                    # 统计自摸收点
+                    for p in list(game.players.values()):
+                        if p == winner: continue
+                        if winner in target_players and p in other_players:
+                            flow_dfs[winner].loc[p, "自摸数"] += 1
+                        if winner in other_players and p in target_players:
+                            flow_dfs[p].loc[winner, "被摸数"] += 1
+                        if winner == dealer:
+                            if winner in target_players and p in other_players:
+                                flow_dfs[winner].loc[p, "自摸收点"] += dealer_pay
+                            if winner in other_players and p in target_players:
+                                flow_dfs[p].loc[winner, "被摸失点"] += dealer_pay
+                        else:
+                            if p == dealer:
+                                if winner in target_players and p in other_players:
+                                    flow_dfs[winner].loc[p, "自摸收点"] += dealer_pay
+                                if winner in other_players and p in target_players:
+                                    flow_dfs[p].loc[winner, "被摸失点"] += dealer_pay
+                            else:
+                                if winner in target_players and p in other_players:
+                                    flow_dfs[winner].loc[p, "自摸收点"] += child_pay
+                                if winner in other_players and p in target_players:
+                                    flow_dfs[p].loc[winner, "被摸失点"] += child_pay
+
+    # 计算平均荣胡/自摸点数
+    for target_p in target_players:
+        flow_dfs[target_p]["平均荣胡收点"] = flow_dfs[target_p]["荣胡收点"] / (flow_dfs[target_p]["荣胡数"] + 1e-15)
+        flow_dfs[target_p]["平均放铳失点"] = flow_dfs[target_p]["放铳失点"] / (flow_dfs[target_p]["放铳数"] + 1e-15)
+        flow_dfs[target_p]["平均自摸收点"] = flow_dfs[target_p]["自摸收点"] / (flow_dfs[target_p]["自摸数"] + 1e-15)
+        flow_dfs[target_p]["平均被摸失点"] = flow_dfs[target_p]["被摸失点"] / (flow_dfs[target_p]["被摸数"] + 1e-15)
+        flow_dfs[target_p][columns] = flow_dfs[target_p][columns].round(0)
+
+        # 按照总局数降序排列
+        flow_dfs[target_p] = flow_dfs[target_p][flow_dfs[target_p]["总场数"] > 0]
+        flow_dfs[target_p] = flow_dfs[target_p].sort_values(by="总局数", ascending=False)
+
+    return flow_dfs
+
+def yakus_ratio(games: List[Game]) -> pd.DataFrame:
     """役种出现频率"""
     yakus_list = list(YAKU.values())
     ratio_df = pd.DataFrame(0.0, index=["总局数", "胡牌数"] + yakus_list, columns=["次数", "局数占比", "胡牌占比"])
