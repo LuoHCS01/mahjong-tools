@@ -278,3 +278,19 @@ def yakus_ratio(games: List[Game]) -> pd.DataFrame:
     ratio_df.loc["总局数", ["局数占比", "胡牌占比"]] = float("-inf")
     ratio_df.loc["胡牌数", ["胡牌占比"]] = float("-inf")
     return ratio_df.round(2)
+
+def rare_yaku_stat(games: List[Game]) -> pd.DataFrame:
+    """稀有役种胡牌统计"""
+    columns = ["半庄名称", "场次", "胡牌者", "是否庄家", "是否自摸", "役种", "宝牌", "赤宝牌", "里宝牌", "番数", "打点"]
+    rare_yaku_df = pd.DataFrame(columns=columns)
+    for game in games:
+        for rnd in game.round_results:
+            dealer = list(game.players.values())[int(rnd.round_name[1]) - 1]
+            for win in rnd.wins:
+                is_dealer = "是" if win.winner == dealer else "否"
+                if set(win.yaku) & set(RARE_YAKU):
+                    rare_yaku_df.loc[len(rare_yaku_df) + 1] = [
+                        game.name, rnd.round_name, win.winner, is_dealer, "是" if win.is_tsumo else "否",
+                        ", ".join(win.yaku), win.dora, win.aka, win.ura, win.fan, win.points
+                    ]
+    return rare_yaku_df

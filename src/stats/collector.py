@@ -9,6 +9,7 @@ from src.constants import *
 def collect_games(io_handler: IOHandler) -> List[Game]:
     """读取所有半庄对局，返回 Game 实例列表"""
     filenames = [f for f in io_handler.list_dir() if f.endswith(".json") and f != "nickname_list.json"]
+    filenames.sort()
     games: List[Game] = []
     for filename in filenames:
         data = io_handler.load_json(filename)
